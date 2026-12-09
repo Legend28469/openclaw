@@ -3555,6 +3555,15 @@ async function createChatPickerScenario(
       },
       "sessions.list": { cases: buildSessionListCases(hub.sessions, {}, hub.owners) },
       "projects.list": { projects: hub.projects },
+      "worktrees.list": { worktrees: hub.worktrees },
+      "worktrees.sessionOwners": {
+        sessions: hub.sessions.map((row) => ({
+          requestedKey: row.key,
+          key: row.key,
+          agentId: row.key.split(":")[1] ?? "main",
+          label: row.label,
+        })),
+      },
     };
   }
   if (fixture === "inbox") {

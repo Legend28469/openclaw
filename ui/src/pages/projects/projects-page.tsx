@@ -1,14 +1,4 @@
-import {
-  createMemo,
-  createSignal,
-  Errored,
-  For,
-  latest,
-  Loading,
-  onSettled,
-  Repeat,
-  Show,
-} from "solid-js";
+import { createMemo, createSignal, Errored, For, latest, Loading, onSettled, Show } from "solid-js";
 import type { ProjectRecord } from "../../../../packages/gateway-protocol/src/index.js";
 import { foldSearchCase } from "../../../../src/shared/search-case.js";
 import "../../components/modal-dialog.tsx";
@@ -43,6 +33,7 @@ import { t } from "../../lib/reactive/i18n.ts";
 import { createMediaQuery } from "../../lib/reactive/platform.ts";
 import { PlaceBrowser } from "../new-session/place-browser.tsx";
 import { sessionHubTabs, type SessionHubTab } from "../sessions/session-hub-tabs.ts";
+import { SessionSkeletonRows } from "../sessions/session-skeleton-rows.tsx";
 import "../../styles/settings.css";
 import "../../styles/hub-tabs.css";
 import "../../styles/new-session.css";
@@ -405,26 +396,7 @@ export function renderProjectsView(model: ProjectsModel, view: () => ProjectsMod
                 </div>
               )}
             >
-              <Loading
-                on={latest(scope)}
-                fallback={
-                  <div class="session-list" aria-hidden="true">
-                    <Repeat count={3}>
-                      {() => (
-                        <div class="session-row session-row--skeleton">
-                          <span class="session-row__lead">
-                            <span class="session-skeleton session-skeleton--avatar" />
-                          </span>
-                          <span class="session-row__main">
-                            <span class="session-skeleton session-skeleton--title" />
-                            <span class="session-skeleton session-skeleton--facts" />
-                          </span>
-                        </div>
-                      )}
-                    </Repeat>
-                  </div>
-                }
-              >
+              <Loading on={latest(scope)} fallback={<SessionSkeletonRows />}>
                 {(latest(listRead), null)}
                 <Show
                   when={groups().length > 0}
