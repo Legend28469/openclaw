@@ -64,6 +64,10 @@ export function createLogbook(initialClient: GatewayBrowserClient | null) {
     state.timeline = null;
     state.standup = null;
     state.askAnswer = null;
+    state.askLoading = false;
+    if (errorOwner === "askLoading") {
+      setError(null);
+    }
   }
 
   let loadGeneration = 0;
@@ -183,7 +187,8 @@ export function createLogbook(initialClient: GatewayBrowserClient | null) {
     if (!current || state[pending]) {
       return undefined;
     }
-    const isCurrent = () => client === current;
+    const askDay = pending === "askLoading" ? dayLifetime : null;
+    const isCurrent = () => client === current && (askDay === null || askDay === dayLifetime);
     state[pending] = true;
     // Retrying this operation retires its failure, not an independent read or action error.
     if (errorOwner === pending) {
@@ -335,7 +340,7 @@ export function createLogbook(initialClient: GatewayBrowserClient | null) {
           day: requestedDay,
           question,
         });
-        if (isCurrent() && state.day === requestedDay) {
+        if (isCurrent()) {
           state.askAnswer = payload.answer;
         }
       });
