@@ -28,6 +28,7 @@ import ai.openclaw.app.chat.SessionGroupCatalogSnapshot
 import ai.openclaw.app.chat.SessionWakeDeadline
 import ai.openclaw.app.chat.defaultChatThinkingLevelSelection
 import ai.openclaw.app.chat.resolveChatComposerOwner
+import ai.openclaw.app.chat.OutgoingAttachment
 import ai.openclaw.app.chat.runCatchingCancellable
 import ai.openclaw.app.gateway.GatewayEndpoint
 import ai.openclaw.app.gateway.GatewayMediaKind
@@ -1221,6 +1222,17 @@ class MainViewModel internal constructor(
 
   fun setSpeakerEnabled(enabled: Boolean): Unit = ensureRuntime().setSpeakerEnabled(enabled)
 
+  // Hold-to-ask assistant settings (persisted).
+  val assistantAgentId: StateFlow<String> = prefs.assistantAgent
+  val assistantModelRef: StateFlow<String> = prefs.assistantModel
+  val assistantSessionMode: StateFlow<String> = prefs.assistantSessionMode
+
+  fun setAssistantAgent(value: String) = prefs.setAssistantAgent(value)
+
+  fun setAssistantModel(value: String) = prefs.setAssistantModel(value)
+
+  fun setAssistantSessionMode(value: String) = prefs.setAssistantSessionMode(value)
+
   fun setPreferredAudioInputDevice(key: String?): Unit = ensureRuntime().setPreferredAudioInputDevice(key)
 
   internal fun observeAudioInputDevices(onChanged: (List<AudioInputDeviceOption>) -> Unit): AutoCloseable = AndroidAudioInputSession.observeAvailableDevices(getApplication(), onChanged)
@@ -1866,6 +1878,78 @@ class MainViewModel internal constructor(
 
   fun abortChat(): Unit = ensureRuntime().chat.abort()
 
+  /**
+   * Sends one prompt into the assistant agent's own session without the composer UI. Routes like a
+   * notification reply (await gateway, select session, send) so the sheet never lands in whatever
+   * chat the main app last had open.
+   */
+  /** Session key of the last assistant ask; the expand handoff opens this conversation. */
+  var lastAssistantSessionKey: String? = null
+    private set
+
+  fun sendAssistantPrompt(
+    text: String,
+    screenContext: String?,
+    screenshotBase64: String?,
+    extraAttachments: List<OutgoingAttachment> = emptyList(),
+  ): Boolean {
+    val prompt = text.trim()
+    val hasAttachment = !screenshotBase64.isNullOrBlank() || extraAttachments.isNotEmpty()
+    if (prompt.isEmpty() && !hasAttachment) return false
+    if (!chatHealthOk.value) return false
+    val runtime = runtimeRef.value ?: return false
+    val gatewayId = activeGatewayStableId.value ?: return false
+    val agentId = prefs.assistantAgent.value.ifBlank { ASSISTANT_AGENT_ID }
+    val sessionKey =
+      if (prefs.assistantSessionMode.value == "new") {
+        "agent:$agentId:ask-${UUID.randomUUID()}"
+      } else {
+        "agent:$agentId:main"
+      }
+    val modelRef = prefs.assistantModel.value
+    lastAssistantSessionKey = sessionKey
+    val target =
+      ConversationNotificationTarget(
+        gatewayStableId = gatewayId,
+        agentId = agentId,
+        sessionKey = sessionKey,
+        runId = "",
+      )
+    val attachments =
+      buildList {
+        if (!screenshotBase64.isNullOrBlank()) {
+          add(
+            OutgoingAttachment(
+              type = "image",
+              mimeType = "image/jpeg",
+              fileName = "screen.jpg",
+              base64 = screenshotBase64,
+            ),
+          )
+        }
+        addAll(extraAttachments)
+      }
+    viewModelScope.launch {
+      runCatchingCancellable {
+        // Select the assistant session (awaits a ready gateway), then send with the attachment.
+        val selection = runtime.openConversationNotificationTarget(target) { runtimeRef.value === runtime }
+        if (selection is GatewayTargetSelection.Selected && modelRef.isNotBlank()) {
+          runCatchingCancellable { runtime.chat.setSessionModelAwait(sessionKey = sessionKey, modelRef = modelRef) }
+        }
+        if (selection is GatewayTargetSelection.Selected) {
+          runtime.chat.sendMessageAwaitAcceptance(
+            message = composeAssistantPrompt(prompt, screenContext),
+            thinkingLevel = runtime.chat.thinkingLevel.value,
+            attachments = attachments,
+            expectedOwner = null,
+            idempotencyKey = UUID.randomUUID().toString(),
+          )
+        }
+      }
+    }
+    return true
+  }
+
   fun startNewChat(worktree: Boolean = false): Unit = ensureRuntime().startNewChat(worktree = worktree)
 
   fun refreshChatCommands(): Unit = ensureRuntime().chat.refreshCommands()
@@ -1921,4 +2005,17 @@ class MainViewModel internal constructor(
   ) {
     chatComposerState.acknowledgeSendAdmission(owner, id)
   }
+
+
 }
+
+/** The user's spoken question plus the (optional) screen summary the assistant should ground on. */
+internal fun composeAssistantPrompt(prompt: String, screenContext: String?): String =
+  if (screenContext.isNullOrBlank()) {
+    prompt
+  } else {
+    "$prompt\n\n[Screen context: $screenContext]"
+  }
+
+private const val ASSISTANT_AGENT_ID = "assistant"
+private const val ASSISTANT_SESSION_KEY = "agent:assistant:main"

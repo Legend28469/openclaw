@@ -19,7 +19,22 @@ internal data class AccessibilitySnapshotCapture(
 
 internal class AccessibilitySnapshotter {
   fun capture(service: OpenClawAccessibilityService): AccessibilitySnapshotCapture {
-    val root = service.rootInActiveWindow
+    val active = service.rootInActiveWindow
+    // When the assistant sheet itself is the active window, read the topmost other app instead.
+    val root =
+      if (active?.packageName?.toString() == SELF_PACKAGE) {
+        service.windows
+          .asSequence()
+          .filter {
+            it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
+              it.root?.packageName?.toString() != SELF_PACKAGE
+          }
+          .sortedByDescending { it.layer }
+          .mapNotNull { it.root }
+          .firstOrNull()
+      } else {
+        active
+      }
     val packageName = root?.packageName?.toString()
     val windowTitle = root?.readWindowTitle()
     val normalized = root?.let(AccessibilityTreeNormalizer::normalize)
@@ -207,3 +222,5 @@ private fun AccessibilityNodeInfo.readWindowTitle(): String? {
     nodeWindow.recycle()
   }
 }
+
+internal const val SELF_PACKAGE = "ai.openclaw.app.debug"

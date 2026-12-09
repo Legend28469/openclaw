@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
-  private val viewModel: MainViewModel by viewModels()
+  private val viewModel: MainViewModel by lazy { (application as NodeApp).sharedMainViewModel(this) }
   private val permissionRequester: PermissionRequester
     get() = (application as NodeApp).permissionRequester
   private var initializedViewModel: MainViewModel? = null
@@ -100,6 +99,7 @@ class MainActivity : AppCompatActivity() {
   override fun onStart() {
     super.onStart()
     foreground = true
+    (application as NodeApp).mainActivityInForeground = true
     initializedViewModel?.setForeground(true)
   }
 
@@ -118,7 +118,8 @@ class MainActivity : AppCompatActivity() {
     // Top-resumed ownership normally clears first; this also covers abnormal lifecycle ordering.
     permissionRequester.deactivate(this)
     foreground = false
-    if (shouldNotifyRuntimeBackgrounded(isChangingConfigurations)) {
+    (application as NodeApp).mainActivityInForeground = false
+    if (shouldNotifyRuntimeBackgrounded(isChangingConfigurations) && !(application as NodeApp).assistantInForeground) {
       initializedViewModel?.setForeground(false)
     }
     super.onStop()

@@ -10,6 +10,10 @@ import ai.openclaw.app.wear.WearRealtimeChannelRegistry
 import android.app.Application
 import android.content.res.Configuration
 import android.os.StrictMode
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +24,19 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Android Application singleton that owns process-wide secure prefs and lazy NodeRuntime startup.
  */
-class NodeApp : Application() {
+class NodeApp : Application(), ViewModelStoreOwner {
+  /** Process-wide store so MainActivity and AssistantActivity share one MainViewModel/runtime. */
+  override val viewModelStore: ViewModelStore = ViewModelStore()
+
+  /** The one MainViewModel for the whole process; created against the asking Activity for saved-state. */
+  fun sharedMainViewModel(activity: ComponentActivity): MainViewModel =
+    ViewModelProvider(viewModelStore, activity.defaultViewModelProviderFactory, activity.defaultViewModelCreationExtras)
+      .get(MainViewModel::class.java)
+
+  /** Foreground bookkeeping so neither activity's onStop yanks the runtime while the other shows. */
+  var mainActivityInForeground: Boolean = false
+  var assistantInForeground: Boolean = false
+
   val prefs: SecurePrefs by lazy { SecurePrefs(this) }
 
   internal val toolDisplayConfig: ToolDisplayConfig by lazy {

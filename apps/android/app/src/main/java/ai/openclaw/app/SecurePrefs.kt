@@ -110,6 +110,9 @@ class SecurePrefs(
     private const val voiceWakeWordsKey = "voiceWake.triggerWords"
     private const val appearanceTextScaleKey = "appearance.textScale"
     private const val appearanceThemeModeKey = "appearance.themeMode"
+    private const val assistantAgentKey = "assistant.agent"
+    private const val assistantModelKey = "assistant.model"
+    private const val assistantSessionModeKey = "assistant.sessionMode"
     private const val appearanceThemeFamilyKey = "appearance.themeFamily"
     private const val appearanceAccentArgbKey = "appearance.accentArgb"
     private const val appearancePendingPreferencesKey = "appearance.pendingPreferences"
@@ -268,6 +271,20 @@ class SecurePrefs(
   private val _appearanceTextScale =
     MutableStateFlow(AppearanceTextScale.fromPercent(plainPrefs.all[appearanceTextScaleKey] as? Int))
   val appearanceTextScale: StateFlow<AppearanceTextScale> = _appearanceTextScale
+
+  private val _assistantAgent =
+    MutableStateFlow(plainPrefs.getString(assistantAgentKey, null)?.takeIf { it.isNotBlank() } ?: "assistant")
+  val assistantAgent: StateFlow<String> = _assistantAgent
+  fun setAssistantAgent(value: String) = _assistantAgent.persistString(assistantAgentKey, value.trim())
+
+  private val _assistantModel = MutableStateFlow(plainPrefs.getString(assistantModelKey, null).orEmpty())
+  val assistantModel: StateFlow<String> = _assistantModel
+  fun setAssistantModel(value: String) = _assistantModel.persistString(assistantModelKey, value.trim())
+
+  private val _assistantSessionMode =
+    MutableStateFlow(plainPrefs.getString(assistantSessionModeKey, null)?.takeIf { it == "new" } ?: "continue")
+  val assistantSessionMode: StateFlow<String> = _assistantSessionMode
+  fun setAssistantSessionMode(value: String) = _assistantSessionMode.persistString(assistantSessionModeKey, value)
 
   private val _appearanceThemeMode =
     MutableStateFlow(AppearanceThemeMode.fromRawValue(plainPrefs.getString(appearanceThemeModeKey, null)))

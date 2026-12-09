@@ -117,6 +117,30 @@
             android:name=".ui.chat.ChatCameraActivity"
             android:exported="false" />
         <!-- External sender tasks must converge on one visible composer and share queue. -->
+        <!-- Full-screen hold-to-ask assistant settings. -->
+        <activity
+            android:name=".ui.AssistantSettingsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- Hold-to-ask assistant: translucent sheet over the current app, in its own task. -->
+        <activity
+            android:name=".AssistantActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:theme="@style/Theme.OpenClawAssistant"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="ai.openclaw.app.action.ASK_OPENCLAW" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -129,10 +153,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.ASSIST" />
-                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

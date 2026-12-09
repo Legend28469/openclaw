@@ -168,6 +168,11 @@ internal class AndroidChatDictationRecognizer(
           putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
           putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
           putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
+          // Endpointing: let the user pause mid-sentence and never cut them off right after
+          // the first words. Recognizer services honor whichever subset they support.
+          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1500)
+          putExtra("android.speech.extras.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_THRESHOLD_MILLIS", 2000)
+          putExtra("android.speech.extras.SPEECH_INPUT_COMPLETE_SILENCE_THRESHOLD_MILLIS", 1600)
         },
       )
     } catch (error: Throwable) {
