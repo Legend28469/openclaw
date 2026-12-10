@@ -21,11 +21,15 @@ internal object LastScreenCapture {
     val service = OpenClawAccessibilityService.instance ?: return
     // If the assistant sheet itself is the foreground app, this is a recreate race, not the user
     // switching away: keep the previous stash instead of capturing our own panel.
+    // Compare against the runtime package: a hardcoded name is wrong for every build with a
+    // different applicationId suffix (.debug, .overlaytest, release), which silently disabled
+    // this guard outside the debug build.
+    val selfPackage = service.packageName
     val foregroundIsSelf =
-      service.rootInActiveWindow?.packageName?.toString() == SELF_PACKAGE ||
+      service.rootInActiveWindow?.packageName?.toString() == selfPackage ||
         service.windows.none {
           it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
-            it.root?.packageName?.toString() != SELF_PACKAGE
+            it.root?.packageName?.toString() != selfPackage
         }
     if (foregroundIsSelf) return
     text = runCatching { AssistantScreenContext.captureNow() }.getOrNull()
@@ -47,6 +51,10 @@ object AssistantScreenContext {
   /** Pixels of the current screen as base64 JPEG, or null when unavailable. */
   fun captureScreenshotBase64(): String? {
     val service = OpenClawAccessibilityService.instance ?: return null
+    // The open-time capture races the assistant sheet becoming the active window; when we are
+    // already in front, ship nothing so the caller falls back to the stash instead of a picture
+    // of our own panel.
+    if (service.rootInActiveWindow?.packageName?.toString() == service.packageName) return null
     val pending = java.util.concurrent.CompletableFuture<android.accessibilityservice.AccessibilityService.ScreenshotResult?>()
     val delivered =
       try {

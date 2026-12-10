@@ -56,17 +56,20 @@ class AssistantActivity : AppCompatActivity() {
     suspend fun freshScreenContext(): String? =
       kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val value =
-          ai.openclaw.app.accessibility.LastScreenCapture.text
-            ?: screenContext
+          screenContext
+            ?: ai.openclaw.app.accessibility.LastScreenCapture.text
             ?: runCatching { ai.openclaw.app.accessibility.AssistantScreenContext.captureNow() }.getOrNull()
         android.util.Log.d("AssistantScreen", "fresh text: ${value?.take(60) ?: "null"}")
         value
       }
 
-    /** Pixels the user was last looking at: the stash from when the sheet last left the screen. */
+    /**
+     * Pixels the user was looking at when the sheet opened. The close-time stash is only a
+     * fallback: it goes stale whenever the user has changed apps since the last sheet close.
+     */
     suspend fun freshScreenshot(): String? =
       kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        ai.openclaw.app.accessibility.LastScreenCapture.screenshotBase64 ?: screenshotRef.get()
+        screenshotRef.get() ?: ai.openclaw.app.accessibility.LastScreenCapture.screenshotBase64
       }
     // Test/automation hook: the E2E path cannot toggle the Screen chip, so an extra can preset it.
     val includeScreenContext = intent?.getBooleanExtra("includeScreen", false) == true
