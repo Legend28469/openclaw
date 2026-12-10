@@ -225,6 +225,10 @@ internal fun AssistantOverlay(
   var sentAtMs by remember { mutableStateOf(0L) }
   var awaitingAnswer by remember { mutableStateOf(false) }
   var spokenAnswerId by remember { mutableStateOf<String?>(null) }
+  // The prompt of a send that never landed; non-null renders the retryable error panel.
+  var failedPrompt by remember { mutableStateOf<String?>(null) }
+  // The raw prompt of the current/latest submit, before screen context is composed in.
+  var lastRawPrompt by remember { mutableStateOf<String?>(null) }
   var listening by remember { mutableStateOf(false) }
   var listenJob by remember { mutableStateOf<Job?>(null) }
   var expanding by remember { mutableStateOf(false) }
@@ -289,11 +293,20 @@ internal fun AssistantOverlay(
 
   fun submit(raw: String, fromVoice: Boolean) {
     val prompt = raw.trim()
+    failedPrompt = null
+    lastRawPrompt = prompt
     if (prompt.isEmpty() && pendingAttachmentBase64 == null) return
     stopListening()
     input = ""
     queuedFromVoice = fromVoice
     queuedPrompt = prompt
+  }
+
+  // Retry re-submits the user's raw words; submit() composes fresh screen context, so the
+  // recovered prompt must be the raw one (lastRawPrompt), never the already-wrapped sentPrompt.
+  fun retry(prompt: String) {
+    failedPrompt = null
+    submit(prompt, fromVoice = false)
   }
 
   fun listen(retries: Int = 1) {
@@ -334,14 +347,16 @@ internal fun AssistantOverlay(
 
   BackHandler { dismiss() }
 
-  // Hold-to-ask: once the gateway connection is live (bounded wait), start the mic once. Starting
-  // before the runtime is ready just cycles the recognizer on and off audibly.
+  // Voice-first only when the sheet just opened onto a settling connection. A mic that starts
+  // several seconds late, while the user is already reading or typing, feels broken: bound the
+  // wait to 1.5s and never auto-grab the mic when voice is disabled. Manual mic stays available.
   LaunchedEffect(Unit) {
     if (initialPrompt.isNullOrBlank()) {
-      kotlinx.coroutines.withTimeoutOrNull(8_000) {
-        viewModel.chatHealthOk.first { it }
-      }
-      listen()
+      val healthy =
+        kotlinx.coroutines.withTimeoutOrNull(1_500) {
+          viewModel.chatHealthOk.first { it }
+        } != null
+      if (healthy && viewModel.micEnabled.value) listen()
     } else {
       submit(initialPrompt, fromVoice = false)
     }
@@ -403,6 +418,25 @@ internal fun AssistantOverlay(
     }
   val answer = finalMessage?.let { assistantSpokenText(assistantMessageText(it)) }?.ifEmpty { null } ?: liveText
   val thinking = awaitingAnswer && finalMessage == null
+
+  // A send that never lands (dead socket, gateway rejection) must not leave the sheet on dots
+  // forever: after 25 quiet seconds with no run, no stream and no reply message, surface the
+  // failure as a retryable prompt instead.
+  LaunchedEffect(thinking) {
+    if (thinking) {
+      kotlinx.coroutines.delay(25_000)
+      val msgs = viewModel.chatMessages.value
+      val answered =
+        baseline >= 0 &&
+          msgs.drop(baseline).any { m ->
+            m.role == "assistant" && (m.timestampMs ?: Long.MAX_VALUE) >= sentAtMs - 1500
+          }
+      if (awaitingAnswer && !answered && viewModel.pendingRunCount.value == 0 && viewModel.chatStreamingAssistant.value == null) {
+        awaitingAnswer = false
+        failedPrompt = lastRawPrompt
+      }
+    }
+  }
 
   // Speak the reply only when the question was spoken — typed conversations stay silent.
   LaunchedEffect(finalMessage?.id) {
@@ -798,15 +832,16 @@ internal fun AssistantOverlay(
 
           // Answer area: the answer itself lives in this sheet; input row below always accepts a
           // follow-up, spoken or typed.
-          if (answer.isNotEmpty() || thinking) {
+          if (answer.isNotEmpty() || thinking || failedPrompt != null) {
             Spacer(Modifier.height(16.dp))
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.Top,
             ) {
-              val isError = finalMessage?.isError == true
+              val isError = finalMessage?.isError == true || failedPrompt != null
               val answerText =
-                if (isError && answer.isNotEmpty()) "Error: $answer"
+                if (failedPrompt != null) "Couldn't send. Check that OpenClaw is running, then retry."
+                else if (isError && answer.isNotEmpty()) "Error: $answer"
                 else if (answer.isNotEmpty()) answer
                 else "…"
               if (isError) {
@@ -818,6 +853,13 @@ internal fun AssistantOverlay(
                       .clip(PanelShape)
                       .background(dangerSoft)
                       .border(BorderStroke(1.dp, danger.copy(alpha = 0.4f)), PanelShape)
+                      .clickable(
+                        interactionSource = noRipple,
+                        indication = null,
+                      ) {
+                        failedPrompt?.let { retry(it) }
+                      }
+                      .semantics { contentDescription = "Retry" }
                       .padding(12.dp),
                   verticalAlignment = Alignment.Top,
                 ) {
