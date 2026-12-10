@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Claw mark: three prongs fanning up from a round base. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5,15 C5,19.5 8,21.5 12,21.5 C16,21.5 19,19.5 19,15 C16.2,16.4 14.2,16.9 12,16.9 C9.8,16.9 7.8,16.4 5,15 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5.4,15.8 C5.2,11.8 4,8.2 2,4.8 C5.3,6.4 7.6,9.6 8.3,13.9 C7.2,14.5 6.2,15.1 5.4,15.8 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10.5,13.6 C10.2,9.2 10.8,5.2 12,1.6 C13.2,5.2 13.8,9.2 13.5,13.6 C13,13.5 12.5,13.5 12,13.5 C11.5,13.5 11,13.5 10.5,13.6 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18.6,15.8 C18.8,11.8 20,8.2 22,4.8 C18.7,6.4 16.4,9.6 15.7,13.9 C16.8,14.5 17.8,15.1 18.6,15.8 Z" />
+</vector>
